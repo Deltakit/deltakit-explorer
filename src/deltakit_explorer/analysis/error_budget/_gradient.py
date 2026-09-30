@@ -169,10 +169,6 @@ def generate_sweep_parameters(
         ``(fitting_parameters.num_points_per_parameters * central_point.size, central_point.size)``
         that contains as rows variations of ``central_point`` where a single parameter has been
         changed each time.
-
-    Note:
-        Each axis must have at least degree + 1 distinct design points; the
-        design validator raises ValueError otherwise.
     """
     # Getting the points on which we will estimate 1 / Λ into ``noise_parameters``.
     # This is performing a sweeping for each parameter individually.
@@ -185,42 +181,7 @@ def generate_sweep_parameters(
         )
         xis.extend(_variate_ith_parameter_by(central_point, variations, i))
 
-    sweep = np.asarray(xis).T
-    _axis_fit_columns(sweep, fitting_parameters)
-    return sweep
-
-
-def _axis_fit_columns(
-    sweep: npt.NDArray[np.floating],
-    fitting_parameters: FittingParameters,
-) -> list[npt.NDArray[np.int_]]:
-    """Select each pooled point once per axis and check polynomial support.
-
-    Args:
-        sweep: Noise vectors stored as columns, starting with the center.
-        fitting_parameters: Number of design points per axis and polynomial degree.
-
-    Returns:
-        Column indices selecting distinct coordinates for each axis fit.
-
-    Raises:
-        ValueError: If an axis has fewer than degree + 1 distinct design points.
-    """
-    axes = []
-    for axis in range(sweep.shape[0]):
-        start = 1 + fitting_parameters.num_points_per_parameters * axis
-        stop = start + fitting_parameters.num_points_per_parameters
-        columns = np.array([0, *range(start, stop)])
-        _, distinct = np.unique(sweep[axis, columns], return_index=True)
-        if len(distinct) < fitting_parameters.fitting_degree + 1:
-            msg = (
-                f"Axis {axis} has {len(distinct)} distinct points; a degree "
-                f"{fitting_parameters.fitting_degree} polynomial requires at least "
-                f"{fitting_parameters.fitting_degree + 1}."
-            )
-            raise ValueError(msg)
-        axes.append(columns[np.sort(distinct)])
-    return axes
+    return np.asarray(xis).T
 
 
 def get_decoding_result(
