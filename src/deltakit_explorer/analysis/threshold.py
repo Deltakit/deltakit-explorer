@@ -265,7 +265,7 @@ class ThresholdEstimator:
             for pair, (p_min, p_max) in self.crossing_brackets.items()
         }
 
-    def get_search_history(self) -> dict:
+    def get_search_history(self) -> dict[int, tuple[list[float], list[float], list[float]]]:
         """Formats the saved simulation data into structured arrays for matplotlib visualisation.
 
         Returns:
