@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable
+import warnings
 
 import numpy as np
 from deltakit_circuit.gates import PauliBasis
@@ -184,18 +185,9 @@ class ThresholdEstimator:
 
             self.history_data[d_low][mid_p] = (lep_low, current_shots)
             self.history_data[d_high][mid_p] = (lep_high, current_shots)
-            logger.info(
-                "d=(%d, %d) p=%.6g: lep=%.4g vs %.4g (%d shots)",
-                d_low,
-                d_high,
-                mid_p,
-                lep_low,
-                lep_high,
-                current_shots,
-            )
 
             if gap <= combined_error:
-                logger.warning(
+                warnings.warn(
                     "d=(%d, %d): error bars still overlap at p=%.6g with %d shots; "
                     "stopping search at bracket [%.6g, %.6g].",
                     d_low,
