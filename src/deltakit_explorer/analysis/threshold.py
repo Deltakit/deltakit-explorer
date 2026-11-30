@@ -53,8 +53,8 @@ class ThresholdEstimator:
         max_p: float = 0.05,
         precision: float = 0.0001,
         num_shots: int = 100_000,
-        code_class: type = RotatedPlanarCode,
-        noise_model_class: type = SI1000Noise,
+        code_class: type[RotatedPlanarCode] = RotatedPlanarCode,
+        noise_model_class: type[SI1000Noise] = SI1000Noise,
         decoder: Decoder | None = None,
         experiment_builder: Callable | None = None,
     ):
