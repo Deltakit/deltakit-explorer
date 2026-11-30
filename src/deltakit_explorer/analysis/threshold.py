@@ -28,8 +28,6 @@ def get_error_bar(lep: float, num_shots: int) -> float:
     Returns:
         The estimated standard error.
     """
-    if math.isclose(lep, 0.0, abs_tol=1e-9):
-        return 0.0
     return math.sqrt((lep * (1.0 - lep)) / num_shots)
 
 
