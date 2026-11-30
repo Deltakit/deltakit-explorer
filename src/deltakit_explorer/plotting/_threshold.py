@@ -5,15 +5,47 @@ from __future__ import annotations
 import logging
 import math
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 from matplotlib.ticker import NullLocator
 
-from deltakit_explorer.enums._basic_enums import THRESHOLD_DISTANCE_COLORS
-
 logger = logging.getLogger(__name__)
+
+
+def threshold_distance_colors(
+    max_distance: int, min_distance: int = 3, cmap: str = "viridis"
+) -> dict[int, str]:
+    """Assigns a colour to each odd code distance from ``min_distance`` to ``max_distance``.
+
+    The colours are spaced evenly along ``cmap``, so the smallest and largest
+    distances always get its two ends. With the defaults and
+    ``max_distance=9``, the result matches the previous fixed palette.
+
+    Args:
+        max_distance: The largest code distance to colour.
+        min_distance: The smallest code distance to colour.
+        cmap: Name of a matplotlib colormap.
+
+    Returns:
+        A dictionary mapping each odd distance to a hex colour string.
+
+    Raises:
+        ValueError: If ``max_distance`` is less than ``min_distance``.
+    """
+    if max_distance < min_distance:
+        msg = f"max_distance ({max_distance}) must be >= min_distance ({min_distance})"
+        raise ValueError(msg)
+
+    first = min_distance if min_distance % 2 else min_distance + 1
+    distances = list(range(first, max_distance + 1, 2))
+    colormap = mpl.colormaps[cmap]
+    # With a single distance there's nothing to space out, so use the low end.
+    steps = max(len(distances) - 1, 1)
+    return {d: to_hex(colormap(i / steps)) for i, d in enumerate(distances)}
 
 
 def _sci_tick(p: float) -> str:
@@ -125,6 +157,7 @@ def _lep_at(
 def _draw_curves(
     ax: Axes,
     data_dict: dict[int, tuple[list[float], list[float], list[float]]],
+    colors: dict[int, str],
     *,
     markersize: float,
     capsize: float,
@@ -146,7 +179,7 @@ def _draw_curves(
         p_vals = data_tuple[0]
         lep_vals = data_tuple[1]
         lep_errors = data_tuple[2] if len(data_tuple) > 2 else np.zeros_like(p_vals)
-        color = THRESHOLD_DISTANCE_COLORS.get(distance, "black")
+        color = colors.get(distance, "black")
 
         ax.errorbar(
             p_vals,
@@ -231,11 +264,13 @@ def plot_threshold(
     if title is None:
         title = "Surface Code Threshold Crossing"
 
+    colors = threshold_distance_colors(max(data_dict)) if data_dict else {}
+
     markers = _crossing_markers(data_dict, crossing_points)
     errors = crossing_errors or {}
 
     # --- Main Plot ---
-    _draw_curves(ax, data_dict, markersize=6, capsize=3, label=True)
+    _draw_curves(ax, data_dict, colors=colors, markersize=6, capsize=3, label=True)
     for pair, p_cross, lep in markers:
         if lep is not None:
             if errors.get(pair):
@@ -244,7 +279,7 @@ def plot_threshold(
                     lep,
                     xerr=errors[pair],
                     fmt="none",
-                    ecolor=THRESHOLD_DISTANCE_COLORS.get(pair[1], "black"),
+                    ecolor=colors.get(pair[1], "black"),
                     elinewidth=1.5,
                     capsize=5,
                     zorder=4,
@@ -254,7 +289,7 @@ def plot_threshold(
                 lep,
                 marker="*",
                 markersize=16,
-                color=THRESHOLD_DISTANCE_COLORS.get(pair[1], "black"),
+                color=colors.get(pair[1], "black"),
                 markeredgecolor="black",
                 linestyle="none",
                 zorder=5,
@@ -274,7 +309,7 @@ def plot_threshold(
 
     # --- Inset Zoom around the crossing points ---
     ax_ins = ax.inset_axes([0.52, 0.08, 0.45, 0.35])
-    _draw_curves(ax_ins, data_dict, markersize=4, capsize=2, label=False)
+    _draw_curves(ax_ins, data_dict, colors=colors, markersize=4, capsize=2, label=False)
 
     p_crosses = [p_cross for _, p_cross, _ in markers]
     zoom_xlim = [
@@ -300,7 +335,7 @@ def plot_threshold(
     zoom_ylim = [max(zoom_ylim[0], main_ylim[0]), min(zoom_ylim[1], main_ylim[1])]
 
     for pair, p_cross, lep in markers:
-        color = THRESHOLD_DISTANCE_COLORS.get(pair[1], "black")
+        color = colors.get(pair[1], "black")
         ax_ins.axvline(x=p_cross, color=color, linestyle=":", alpha=0.7)
         y = lep if lep is not None else np.sqrt(zoom_ylim[0] * zoom_ylim[1])
         label = _crossing_label(pair, p_cross, errors.get(pair))
