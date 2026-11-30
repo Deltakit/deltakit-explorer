@@ -226,8 +226,7 @@ class ThresholdEstimator:
         """Finds the threshold crossing point for each pair of code distances.
 
         Each pair is searched independently by bisection; the searches run one
-        after another (the simulations are CPU-bound and hold the GIL, and
-        concurrent first calls into the deltakit_stim extension could deadlock).
+        after another.
 
         No extrapolation to an asymptotic threshold is attempted: with only a
         few pairs, a finite-size-scaling fit is underdetermined. The crossing
