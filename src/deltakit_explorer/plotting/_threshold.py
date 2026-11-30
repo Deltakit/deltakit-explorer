@@ -128,9 +128,8 @@ def _fit_power_law(
     log_p = np.log([p for p, _, _ in points])
     log_lep = np.log([lep for _, lep, _ in points])
     errors = np.array([err for _, _, err in points])
-    weights = (
-        np.array([lep for _, lep, _ in points]) / errors if np.all(errors > 0) else None
-    )
+    leps = np.array([lep for _, lep, _ in points])
+    weights = leps / errors if np.all(errors > 0) else None
     slope, intercept = np.polyfit(log_p, log_lep, 1, w=weights)
     return float(intercept), float(slope)
 
