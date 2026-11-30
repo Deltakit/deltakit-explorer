@@ -19,9 +19,9 @@ class TestThresholdEstimator:
         """Test that the estimator initialises correctly with default values."""
         estimator = ThresholdEstimator()
 
-        assert estimator.min_p == 0.001
-        assert estimator.max_p == 0.05
-        assert estimator.precision == 0.0001
+        assert estimator.min_p == pytest.approx(0.001)
+        assert estimator.max_p == pytest.approx(0.05)
+        assert estimator.precision == pytest.approx(0.0001)
         assert estimator.num_shots == 100_000
         assert estimator.history_data == {}
 
