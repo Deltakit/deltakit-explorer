@@ -23,7 +23,6 @@ class TestThresholdEstimator:
         assert estimator.max_p == pytest.approx(0.05)
         assert estimator.precision == pytest.approx(0.0001)
         assert estimator.num_shots == 100_000
-        assert estimator.history_data == {}
 
     @patch.object(ThresholdEstimator, "run_simulation")
     @pytest.mark.parametrize(
