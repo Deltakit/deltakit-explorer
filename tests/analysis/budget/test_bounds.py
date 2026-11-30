@@ -8,6 +8,7 @@ import pytest
 from deltakit_explorer.analysis.error_budget import (
     BoundsDiscoveryError,
     BoundSearchParameters,
+    _bounds,
     _budget,
     _lambda,
     find_error_budget_bounds,
@@ -93,12 +94,13 @@ def test_infeasible_endpoints_contract_and_preserve_failed_probes(pilot):
         search_parameters=config(min_logical_failures=2400),
     )
     assert result.bounds is not None
+    assert result.failure_reason is None
     assert 0.0075 < result.bounds[0] < 0.01 < result.bounds[1]
     assert result.pilot_data.inverse_lambda.isna().any()
     assert len(pilot) == len(set(pilot))
 
 
-def test_low_snr_expands_then_stops_at_allowance(pilot):
+def test_low_sensitivity_expands_then_stops_at_allowance(pilot):
     result = find_error_budget_bounds(
         Mock(),
         0.02,
@@ -109,6 +111,103 @@ def test_low_snr_expands_then_stops_at_allowance(pilot):
     assert len(pilot) == 5
     assert min(pilot) < 0.0075
     assert max(pilot) > 0.0125
+
+
+@pytest.mark.parametrize(
+    ("feasible", "infeasible", "domain", "logarithmic", "expected"),
+    [
+        pytest.param(2.5, None, (0.0, 4.0), False, 3.0, id="expand"),
+        pytest.param(2.5, 3.5, (0.0, 4.0), False, 3.0, id="bisect"),
+        pytest.param(2.5, None, (0.0, 2.75), False, 2.75, id="clip"),
+        pytest.param(1.0, None, (0.0, 4.0), True, 0.5, id="logarithmic"),
+    ],
+)
+def test_next_candidate(feasible, infeasible, domain, logarithmic, expected):
+    candidate = _bounds._next_candidate(2.0, feasible, infeasible, domain, logarithmic)
+    assert candidate == expected
+
+
+@pytest.mark.parametrize(
+    ("separation", "classification"),
+    [
+        (6.0, "SUFFICIENT"),
+        (5.0, "SUFFICIENT"),
+        (2.0, "INSUFFICIENT"),
+        (-2.0, "INSUFFICIENT"),
+        (-5.0, "INSUFFICIENT"),
+        (-6.0, "REVERSED"),
+    ],
+)
+def test_classify_separation(separation, classification):
+    outcome = _bounds._classify_separation((10.0, 3.0), (10.0 + separation, 4.0), 1.0)
+    assert outcome is _bounds._Separation[classification]
+
+
+def test_domain_endpoints_are_sampled_once(pilot):
+    result = find_error_budget_bounds(
+        Mock(),
+        0.02,
+        ROUNDS,
+        search_parameters=BoundSearchParameters(
+            [(0.009, 0.011)],
+            shots_per_trial=100_000,
+            sensitivity_z_score=1e9,
+            max_iterations=3,
+        ),
+    )
+    assert result.bounds is None
+    assert pilot == [0.01, 0.009, 0.011]
+    assert result.pilot_data.noise_0.tolist() == [x for x in pilot for _ in range(4)]
+
+
+def test_unusable_probes_retain_counts_and_latest_diagnostic(monkeypatch):
+    values = []
+
+    def sample(_model, parameters, _rounds, sampling, _memory):
+        value = parameters[0]
+        values.append(value)
+        report = pd.DataFrame(
+            [(d, r, 10, sampling.max_shots, value) for d in ROUNDS for r in ROUNDS[d]],
+            columns=["distance", "num_rounds", "fails", "shots", "noise_0"],
+        )
+        if len(values) == 2:
+            report.loc[0, "fails"] = 0
+        elif len(values) == 3:
+            report.loc[0, "fails"] = 50_000
+        elif len(values) == 4:
+            report.loc[0, "shots"] -= 1
+        return None, None, report
+
+    fit = Mock(
+        side_effect=[
+            Mock(lambda_=2.0, lambda_std=0.1),
+            Mock(lambda_=np.nan, lambda_std=0.1),
+        ]
+    )
+    monkeypatch.setattr(_lambda, "_run_lambda_engine", sample)
+    monkeypatch.setattr(_bounds, "_compute_lambda_from_results", fit)
+
+    result = find_error_budget_bounds(
+        Mock(), 0.02, ROUNDS, search_parameters=config(max_iterations=2)
+    )
+
+    assert result.bounds is None
+    assert values == pytest.approx([0.01, 0.0075, 0.0125, 0.00875, 0.01125])
+    assert [call.args[1].noise_0.iloc[0] for call in fit.call_args_list] == [
+        values[0],
+        values[-1],
+    ]
+    assert result.pilot_data.noise_0.tolist() == [x for x in values for _ in range(4)]
+    assert result.pilot_data.fails.iloc[[4, 8]].tolist() == [0, 50_000]
+    assert result.pilot_data.iloc[12].shots == 99_999
+    estimate_columns = ["inverse_lambda", "inverse_lambda_stddev"]
+    assert result.pilot_data.iloc[:4][estimate_columns].notna().all().all()
+    assert result.pilot_data.iloc[4:][estimate_columns].isna().all().all()
+    assert result.failure_reason == (
+        "Pilot probe at p=0.0125 was infeasible: distance=3, num_rounds=2 produced "
+        "50000 logical failures after 100000 shots; LEP at or above max_lep=0.45. "
+        "Inspect result.pilot_data, increase pilot shots, or supply explicit bounds."
+    )
 
 
 @pytest.mark.parametrize(
@@ -177,8 +276,12 @@ def test_reversed_inverse_lambda_trend_is_rejected(monkeypatch):
     )
     assert len(estimates) == len(calls) == 5
     initial_low, initial_high = estimates.iloc[1], estimates.iloc[-2]
-    assert 0 < initial_low.inverse_lambda - initial_high.inverse_lambda < np.hypot(
-        initial_low.inverse_lambda_stddev, initial_high.inverse_lambda_stddev
+    assert (
+        0
+        < initial_low.inverse_lambda - initial_high.inverse_lambda
+        < np.hypot(
+            initial_low.inverse_lambda_stddev, initial_high.inverse_lambda_stddev
+        )
     )
     low, high = estimates.iloc[0], estimates.iloc[-1]
     assert high.inverse_lambda < low.inverse_lambda
