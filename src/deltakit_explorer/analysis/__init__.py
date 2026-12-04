@@ -30,6 +30,7 @@ from deltakit_explorer.analysis._quops import (
     predict_quops_at_distance,
     predict_quops_interval,
 )
+from deltakit_explorer.analysis.threshold import ThresholdData
 
 from . import error_budget
 

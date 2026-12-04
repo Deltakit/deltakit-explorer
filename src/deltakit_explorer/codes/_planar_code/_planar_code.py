@@ -20,7 +20,6 @@ from matplotlib.figure import Figure
 
 from deltakit_explorer.codes._css._css_code import CSSCode
 from deltakit_explorer.codes._stabiliser import Stabiliser
-from deltakit_explorer.plotting._draw import _draw_code
 
 
 class ScheduleType(Enum):
@@ -409,6 +408,9 @@ class PlanarCode(CSSCode, ABC):
         unrotated_code: bool = False,
         backend: Literal["matplotlib", "svg", "pgf"] = "matplotlib",
     ) -> tuple[Figure, Axes]:
+        # Imported lazily: plotting depends on analysis, which depends on codes.
+        from deltakit_explorer.plotting._draw import _draw_code  # noqa: PLC0415
+
         return _draw_code(
             self, filename=filename, unrotated_code=unrotated_code, backend=backend
         )
